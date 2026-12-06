@@ -13,6 +13,7 @@ from commands.report import cleanup_match_resources
 from database import users
 from game.identity import canonical_riot_id, ensure_current_riot_identity
 from game.nicknames import clear_member_nickname, sync_member_nickname
+from game.ranks import SSR_NAME
 from game.recent_queue import get_recent_queue, pingrecent_message
 from services.riot_api import (
     get_account_by_puuid,
@@ -29,6 +30,30 @@ log = logging.getLogger(__name__)
 # re-link with `/linkriot` (which matches on discord_id and keeps the mmr doc).
 UNLINKED_NAME = "N/A"
 UNLINKED_TAG = "N/A"
+
+# Default hierarchy slot when Supersonic Radiant does not exist yet.
+MATCH_ROLE_FALLBACK_POSITION = 5
+
+
+def _match_role_position(guild) -> int:
+    """Role position just above Supersonic Radiant, capped below the bot.
+
+    The match role is hoisted and should sort above the rank ladder while a
+    match is being set up. Discord only lets the bot move roles below its own
+    top role, so a bot role that is too low degrades to the highest slot the
+    bot can manage rather than failing the signup.
+    """
+    ssr = discord.utils.get(getattr(guild, "roles", []), name=SSR_NAME)
+    position = ssr.position + 1 if ssr is not None else MATCH_ROLE_FALLBACK_POSITION
+    top_role = getattr(getattr(guild, "me", None), "top_role", None)
+    if top_role is None:
+        return position
+    if ssr is not None and top_role.position <= ssr.position:
+        log.warning(
+            "Bot role is below %s; match role cannot sort above it",
+            SSR_NAME,
+        )
+    return min(position, top_role.position - 1)
 
 
 def _unlink_user(doc) -> str:
@@ -332,7 +357,19 @@ class SignupCommand(BotCommands):
             self.bot.match_role = await ctx.guild.create_role(
                 name=self.bot.match_name, hoist=True
             )
-            await ctx.guild.edit_role_positions(positions={self.bot.match_role: 5})
+            position = _match_role_position(ctx.guild)
+            if position > 0:
+                try:
+                    await ctx.guild.edit_role_positions(
+                        positions={self.bot.match_role: position}
+                    )
+                except (discord.Forbidden, discord.HTTPException) as e:
+                    log.warning(
+                        "Could not position match role %s at %s: %s",
+                        self.bot.match_name,
+                        position,
+                        e,
+                    )
 
             match_channel_permissions = {
                 ctx.guild.default_role: discord.PermissionOverwrite(

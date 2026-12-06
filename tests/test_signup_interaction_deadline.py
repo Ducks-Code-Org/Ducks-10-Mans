@@ -346,4 +346,30 @@ async def _run_timeout_cancels_clean():
 
 asyncio.run(_run_timeout_cancels_clean())
 
+
+# --- match role sorts just above Supersonic Radiant -------------------------
+class _PositionRole:
+    def __init__(self, name, position):
+        self.name = name
+        self.position = position
+
+
+class _PositionGuild:
+    def __init__(self, ssr_position=None, bot_position=12):
+        self.roles = (
+            []
+            if ssr_position is None
+            else [_PositionRole("Supersonic Radiant", ssr_position)]
+        )
+        self.me = types.SimpleNamespace(top_role=_PositionRole("bot", bot_position))
+
+
+assert signup_mod._match_role_position(_PositionGuild(9, 12)) == 10
+assert signup_mod._match_role_position(_PositionGuild(11, 12)) == 11
+assert signup_mod._match_role_position(_PositionGuild(None, 12)) == 5
+assert signup_mod._match_role_position(_PositionGuild(12, 12)) == 11
+assert signup_mod._match_role_position(_PositionGuild(9, 10)) == 9
+assert signup_mod._match_role_position(_PositionGuild(9, 1)) == 0
+print("match-role position checks passed")
+
 print("all signup interaction-deadline self-checks passed")
