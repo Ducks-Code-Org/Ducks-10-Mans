@@ -53,6 +53,24 @@ _Avoid_: sub-out, replacement (verb)
 **Sub announcement**:
 The channel message naming the incoming and outgoing players of a substitute.
 
+### Identity
+
+**Managed nickname**:
+The guild-specific server nickname the bot owns for a linked player, formatted as `<rank icon> <Riot ID>` when ranked and `<Riot ID>` otherwise.
+_Avoid_: bot name, forced nickname
+
+**Rank icon**:
+The Unicode emoji prefix representing the player's current rank tier; the rank-1 player shows the Supersonic Radiant icon instead of their tier icon.
+_Avoid_: rank badge, rank emoji
+
+**Nickname sync**:
+The event-driven reconciliation that applies a managed nickname; it only writes on sync events and does not watch for manual edits.
+_Avoid_: nickname watcher, rename loop
+
+**Backfill**:
+The admin-triggered one-off sync for every linked member in the guild.
+_Avoid_: mass rename, bulk sync
+
 ### Rating
 
 **MMR**:
@@ -72,8 +90,8 @@ A player's 1-based position in the canonical leaderboard order (MMR descending, 
 _Avoid_: standing, placement
 
 **Rank tier**:
-The MMR-bucket role a player holds, unrelated to leaderboard position.
-_Avoid_: leaderboard rank, placement
+One of the seven MMR bands a player's role comes from, unrelated to leaderboard position; Supersonic Radiant is a title for the rank-1 player, not a tier.
+_Avoid_: leaderboard rank, placement, rank level
 
 ### Betting
 
@@ -112,3 +130,29 @@ _Avoid_: grace period, setup window
 **Dodge**:
 A match player's paid cancellation of the live match, costing a burned fee while every other coin spent on the match is refunded.
 _Avoid_: quit, leave
+
+### Conduct
+
+**Conduct case**:
+One anonymous code-of-conduct report and its two sequential council votes, Ban first and Warn only if the Ban does not pass.
+_Avoid_: report, ticket, moderation case
+
+**Warning**:
+A conduct sanction that counts as active for 12 months and adds one automatic Ban vote to a subject's next case.
+_Avoid_: strike, infraction
+
+**Ban**:
+A permanent conduct sanction applied by Discord ID after a passed Ban vote, whether or not the subject is still in the guild.
+_Avoid_: kick, removal
+
+**Duck Council**:
+The role whose holders vote on conduct cases and applications.
+_Avoid_: council (when the role is meant)
+
+**Council application**:
+A request to join the Duck Council; every council member must vote yes before the 7-day deadline, and one no or a non-vote rejects it.
+_Avoid_: signup, admission
+
+**Conduct public log**:
+The permanent entries posted in the server's `#announcements` channel after a warning, ban, or accepted application; they name only the sanctioned user and outcome.
+_Avoid_: council log, moderation log

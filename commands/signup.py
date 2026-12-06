@@ -11,7 +11,8 @@ from discord.ext import commands
 from commands import BotCommands
 from commands.report import cleanup_match_resources
 from database import users
-from game.identity import ensure_current_riot_identity
+from game.identity import canonical_riot_id, ensure_current_riot_identity
+from game.nicknames import clear_member_nickname, sync_member_nickname
 from game.recent_queue import get_recent_queue, pingrecent_message
 from services.riot_api import (
     get_account_by_puuid,
@@ -48,7 +49,12 @@ def _unlink_user(doc) -> str:
     users.update_one(
         {"_id": doc["_id"]},
         {
-            "$unset": {"name": "", "tag": "", "puuid": ""},
+            "$unset": {
+                "name": "",
+                "tag": "",
+                "puuid": "",
+                "riot_display_name": "",
+            },
             "$set": {"discord_id": discord_id},
         },
     )
@@ -131,7 +137,16 @@ async def purge_invalid_riot_ids(bot=None) -> list[str]:
                 new_tag = acc["tagLine"].lower().strip()
                 users.update_one(
                     {"_id": doc["_id"]},
-                    {"$set": {"name": new_name, "tag": new_tag, "puuid": puuid}},
+                    {
+                        "$set": {
+                            "name": new_name,
+                            "tag": new_tag,
+                            "puuid": puuid,
+                            "riot_display_name": canonical_riot_id(
+                                acc, acc["gameName"], acc["tagLine"]
+                            ),
+                        }
+                    },
                 )
                 log.info(
                     "Riot ID renamed: %s#%s -> %s#%s (%s); stats preserved",
@@ -142,9 +157,19 @@ async def purge_invalid_riot_ids(bot=None) -> list[str]:
                     doc.get("discord_id"),
                 )
                 continue
-        removed.append(_unlink_user(doc))
+        discord_id = str(doc.get("discord_id"))
         if bot is not None:
-            _kick_from_queue(bot, str(doc.get("discord_id")))
+            _kick_from_queue(bot, discord_id)
+            # Clear before the doc loses its Riot ID, so only a nickname that
+            # still carries that ID is removed (flag-gated).
+            for guild in getattr(bot, "guilds", []):
+                try:
+                    await clear_member_nickname(guild, discord_id)
+                except Exception as e:
+                    log.error(
+                        "Nickname clear failed for %s: %s", discord_id, e, exc_info=e
+                    )
+        removed.append(_unlink_user(doc))
 
     return removed
 
@@ -204,20 +229,24 @@ class SignupCommand(BotCommands):
         # Without this, the 3-second interaction deadline (Discord 10062)
         # kills the token and every later ctx.send fails; with it, all later
         # sends ride the long-lived followup webhook.
-        await ctx.defer(ephemeral=True)
+        #
+        # The defer must be public: Discord's first follow-up edits this
+        # placeholder, and it keeps the defer's ephemeral state. An ephemeral
+        # defer would make every first reply — including "Queue started!" and
+        # every refusal — sender-only.
+        await ctx.defer(ephemeral=False)
+        # Every /signup call must leave a publicly visible reply, including
+        # refusals; an ephemeral-only rejection is invisible to the channel.
         async with self.bot.signup_lock:
             if not await ensure_perms(ctx):
                 return
 
             if self.bot.signup_active:
-                await ctx.send("A signup is already in progress.", ephemeral=True)
+                await ctx.send("A signup is already in progress.")
                 return
 
             if self.bot.match_not_reported:
-                await ctx.send(
-                    "Report the last match before starting another one.",
-                    ephemeral=True,
-                )
+                await ctx.send("Report the last match before starting another one.")
                 return
 
             # A stale purge from a previous signup may still be hogging the
@@ -226,11 +255,23 @@ class SignupCommand(BotCommands):
 
             ok, msg, _db_user = await ensure_current_riot_identity(ctx.author.id)
             if not ok:
-                await ctx.send(msg, ephemeral=True)
+                await ctx.send(msg)
                 return
 
             self.bot.load_mmr_data()
             log.debug("Reloaded MMR data at start of signup")
+
+            # Riot may have reported a changed Riot ID during the identity
+            # refresh; keep the managed nickname current (flag-gated).
+            try:
+                await sync_member_nickname(self.bot, ctx.guild, ctx.author.id)
+            except Exception as e:
+                log.error(
+                    "Nickname sync failed for %s: %s",
+                    ctx.author.id,
+                    e,
+                    exc_info=e,
+                )
 
             # Refuse to touch match resources owned by a LIVE setup cycle.
             # Between the queue filling and the report, every flag !signup
@@ -251,8 +292,7 @@ class SignupCommand(BotCommands):
                     await ctx.send(
                         "A match is being set up right now (voting/draft in "
                         "progress). Wait for it to finish, report it, or use "
-                        "`/cancel` to abort it.",
-                        ephemeral=True,
+                        "`/cancel` to abort it."
                     )
                     return
                 log.warning(
@@ -333,7 +373,7 @@ class SignupCommand(BotCommands):
                     pass
             release_match_resources(self.bot)
             log.error("Error setting up queue: %s", e, exc_info=e)
-            await ctx.send(f"Error setting up queue: {e}", ephemeral=True)
+            await ctx.send("Could not start the queue; the error has been logged.")
             return
 
         # Auto-signup the /signup runner: they've already verified their Riot
@@ -367,8 +407,7 @@ async def ensure_perms(ctx) -> bool:
         missing.append("Manage Channels")
     if missing:
         await ctx.send(
-            f"I need the following permissions in this server: {', '.join(missing)}",
-            ephemeral=True,
+            f"I need the following permissions in this server: {', '.join(missing)}"
         )
         return False
     return True
