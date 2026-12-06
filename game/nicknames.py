@@ -23,14 +23,14 @@ log = logging.getLogger(__name__)
 NICKNAME_LIMIT = 32
 
 # Unicode emoji only: custom server emoji and uploaded images do not render
-# in a nickname. Iron uses the emoji-presentation shield (U+1F6E1 U+FE0F).
+# in a nickname. Iron is U+2B1C; Gold is U+1F7E8.
 # Keyed by the same role names game.ranks uses, plus the Supersonic Radiant
 # title the rank-1 player wears instead of their tier icon.
 RANK_ICONS = {
     "Wood Rank": "🪵",
     "Stone Rank": "🪨",
-    "Iron Rank": "🛡️",
-    "Gold Rank": "🪙",
+    "Iron Rank": "⬜",
+    "Gold Rank": "🟨",
     "Diamond Rank": "💎",
     "Duck-Master Rank": "🦆",
     "Mother-Ducker Rank": "🦢",
