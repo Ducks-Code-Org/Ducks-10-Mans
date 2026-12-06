@@ -143,7 +143,8 @@ def demo():
         # One icon per ranked tier, plus the single Supersonic Radiant glyph.
         tier_names = {name for _, name, _ in RANKS}
         assert set(nn.RANK_ICONS) == tier_names | {SSR_NAME}, "icon map has gaps"
-        assert nn.RANK_ICONS["Iron Rank"] == "\U0001f6e1\ufe0f", "Iron needs FE0F"
+        assert nn.RANK_ICONS["Iron Rank"] == "\u2b1c", "Iron is the white square"
+        assert nn.RANK_ICONS["Gold Rank"] == "\U0001f7e8", "Gold is the yellow square"
         assert len(nn.RANK_ICONS[SSR_NAME]) == 1 and SSR_NAME == "Supersonic Radiant"
 
         reset_users()
